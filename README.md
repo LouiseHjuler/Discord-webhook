@@ -38,18 +38,19 @@ Setup, once:
 2. Create an app at https://developers.facebook.com/apps and add the **Instagram** product. Generate an access token for the account.
 3. Store the token as the repository secret `IG_ACCESS_TOKEN`.
 
-Two kinds of token work. The code picks one by the token's prefix:
+Meta's docs describe three setups. The code supports them by the token's prefix:
 
-| Token starts with | Login type | Needs |
-|---|---|---|
-| `IG...` | Instagram Login | permission `instagram_business_basic` |
-| `EAA...` | Facebook Login / Unified Login | the Instagram account linked to a Facebook Page; permissions `instagram_basic` and `pages_show_list` |
+| Setup | Token | Host | Needs |
+|---|---|---|---|
+| Unified Login (what a new Meta app gets) | system-user access token (SUAT), `EAA...` | `graph.facebook.com` | permission `instagram_basic`; **no Facebook Page needed** |
+| Facebook Login | Facebook user or Page token, `EAA...` | `graph.facebook.com` | Instagram account linked to a Facebook Page; `instagram_basic`, `pages_show_list` |
+| Instagram Login (not available for newer apps) | Instagram user token, `IG...` | `graph.instagram.com` | `instagram_business_basic` |
 
-With an `EAA` token the Instagram account is found through the linked Facebook Page (the one matching the profile's `label`). If that fails or several accounts are visible, add the account's numeric ID as the optional repository secret `IG_USER_ID`.
+With an `EAA` token the posts are read from `GET /{instagram-account-id}/media`. The account ID comes from, in order: the optional repository secret `IG_USER_ID`, then `/me/assigned_instagram_accounts` (Unified Login), then the linked Facebook Page (Facebook Login). With a Unified Login token, `/me` is the system user, not the Instagram account.
 
-Follow Meta's current docs for the exact screens, since they change: https://developers.facebook.com/docs/instagram-platform
+Sources: https://developers.facebook.com/documentation/instagram-platform/overview and https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login. Meta changes its screens often, so check those pages if a step doesn't match.
 
-**Tokens expire.** When the token is invalid or expired, the Instagram profile fails with a warning in the Actions run ("access token is invalid or expired") and the other profiles keep working. Generate a new token and update the secret. Long-lived tokens last about 60 days and can be refreshed before they expire.
+**Token expiry.** For Unified Login, whether the token expires depends on the configuration (App Dashboard > Instagram API > API setup > Configure your app shows it; system-user tokens default to never expiring). When the token is invalid or expired, the Instagram profile fails with a warning in the Actions run and the other profiles keep working. Generate a new token and update the secret. The token is shown only once when you generate it.
 
 ## Run locally
 
