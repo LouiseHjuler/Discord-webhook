@@ -127,7 +127,13 @@ public sealed class YtDlpClient(string executable) : IPostSource
             if (thumbnail is null && profile.Platform.Equals("YouTube", StringComparison.OrdinalIgnoreCase))
                 thumbnail = $"https://i.ytimg.com/vi/{id}/hqdefault.jpg";
 
-            posts.Add(new Post(id, url, title.Trim(), thumbnail));
+            DateTimeOffset? publishedAt = entry.TryGetProperty("timestamp", out var ts)
+                                          && ts.ValueKind == JsonValueKind.Number
+                                          && ts.TryGetInt64(out var seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : null;
+
+            posts.Add(new Post(id, url, title.Trim(), thumbnail, publishedAt));
         }
 
         return posts;

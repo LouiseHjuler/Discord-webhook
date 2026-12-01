@@ -15,6 +15,8 @@ A robot with a notebook:
 5. **Later visits:** any post whose ID is not on the page is new. The robot sends it to Discord, then adds the ID.
 6. The robot commits the notebook back to the repo so it remembers next time.
 
+Posts older than 3 days that the robot has not seen before (for example an old TikTok that a flaky listing left out earlier and then included again) are written down silently instead of being announced. Change this with `MAX_POST_AGE_DAYS` (0 turns it off). Instagram and TikTok report a publish date; YouTube's list does not, so YouTube videos are never skipped by age. The flip side: if the job is down for more than 3 days, posts made meanwhile are recorded without being announced.
+
 If more than 10 "new" posts appear for one profile in a single run (e.g. a profile that was blocked starts working again), only the newest 10 are announced and the older ones are silently recorded.
 
 ## Setup
@@ -61,7 +63,7 @@ dotnet run                # real run
 dotnet run -- --dry-run   # show what would be posted, post nothing, write no state
 ```
 
-Environment options: `STATE_DIR` (default `state`), `MAX_POSTS_PER_RUN` (default 10), `YT_DLP_PATH`, `PROFILES_FILE`, `IG_ACCESS_TOKEN`, `IG_USER_ID`.
+Environment options: `STATE_DIR` (default `state`), `MAX_POSTS_PER_RUN` (default 10), `MAX_POST_AGE_DAYS` (default 3), `YT_DLP_PATH`, `PROFILES_FILE`, `IG_ACCESS_TOKEN`, `IG_USER_ID`.
 
 ## Adding a profile
 

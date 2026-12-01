@@ -19,7 +19,8 @@ public interface IPostSource
 }
 
 /// <summary>A single post (video, reel, tiktok...) found on a profile.</summary>
-public sealed record Post(string Id, string Url, string Title, string? Thumbnail);
+/// <param name="PublishedAt">When it was published, if the source says (Instagram and TikTok do; YouTube lists do not).</param>
+public sealed record Post(string Id, string Url, string Title, string? Thumbnail, DateTimeOffset? PublishedAt = null);
 
 /// <summary>The "notebook page" for one profile: which post IDs we have already seen.</summary>
 public sealed class ProfileState

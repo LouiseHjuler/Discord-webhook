@@ -9,6 +9,7 @@ using DiscordSocialWebhook;
 //   IG_ACCESS_TOKEN       Instagram API access token (IG... or EAA... type; for profiles with source "instagram-api")
 //   IG_USER_ID            optional Instagram account ID, only used with EAA tokens to skip auto-discovery
 //   MAX_POSTS_PER_RUN     optional, default 10 (per profile)
+//   MAX_POST_AGE_DAYS     optional, default 3; unseen posts older than this are recorded silently (0 = off)
 //   STATE_DIR             optional, default "state"
 //   PROFILES_FILE         optional, default "profiles.json"
 //   YT_DLP_PATH           optional, default "yt-dlp"
@@ -19,6 +20,10 @@ var webhookUrl = Environment.GetEnvironmentVariable("DISCORD_WEBHOOK_URL");
 var stateDir = Environment.GetEnvironmentVariable("STATE_DIR") is { Length: > 0 } s ? s : "state";
 var ytDlpPath = Environment.GetEnvironmentVariable("YT_DLP_PATH") is { Length: > 0 } y ? y : "yt-dlp";
 var maxPosts = int.TryParse(Environment.GetEnvironmentVariable("MAX_POSTS_PER_RUN"), out var m) && m > 0 ? m : 10;
+// Unseen posts older than this are recorded but not announced. 0 turns the limit off.
+var maxAgeDays = double.TryParse(Environment.GetEnvironmentVariable("MAX_POST_AGE_DAYS"),
+    System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a) && a >= 0 ? a : 3;
+TimeSpan? maxAge = maxAgeDays > 0 ? TimeSpan.FromDays(maxAgeDays) : null;
 
 if (!dryRun && !Uri.TryCreate(webhookUrl, UriKind.Absolute, out _))
 {
@@ -98,6 +103,22 @@ var profiles = JsonSerializer.Deserialize<Profile[]>(
             if (!dryRun) store.Save(profile.Name, state);
             Console.WriteLine($"[{profile.Name}] first run: saved {state.Ids.Count} IDs, posted nothing");
             return;
+        }
+
+        // Posts we have not seen but that are older than the age limit (e.g. an old post that a flaky listing
+        // left out earlier) are remembered silently instead of being announced as news.
+        if (maxAge is not null)
+        {
+            var cutoff = DateTimeOffset.UtcNow - maxAge.Value;
+            var stale = fresh.Where(p => p.PublishedAt < cutoff).ToList(); // posts without a date are never stale
+            if (stale.Count > 0)
+            {
+                foreach (var old in stale)
+                    state.Ids.Add(old.Id);
+                fresh.RemoveAll(p => p.PublishedAt < cutoff);
+                if (!dryRun) store.Save(profile.Name, state);
+                Console.WriteLine($"[{profile.Name}] ignored {stale.Count} unseen post(s) older than {maxAge.Value.TotalDays:0.#} days");
+            }
         }
 
         if (fresh.Count == 0)

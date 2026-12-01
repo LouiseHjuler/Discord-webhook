@@ -315,7 +315,22 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
         var title = string.IsNullOrWhiteSpace(caption) ? "New Instagram post" : caption.Trim();
         var thumbnail = GetString(item, "thumbnail_url") ?? GetString(item, "media_url");
 
-        return new Post(id, permalink, title, thumbnail);
+        return new Post(id, permalink, title, thumbnail, ParseTimestamp(GetString(item, "timestamp")));
+    }
+
+    /// <summary>Instagram timestamps look like 2026-12-01T10:00:00+0000 (offset without a colon).</summary>
+    private static DateTimeOffset? ParseTimestamp(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        if (value.Length > 5 && (value[^5] == '+' || value[^5] == '-') && value[^3] != ':')
+            value = value[..^2] + ":" + value[^2..];
+
+        return DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed)
+            ? parsed
+            : null;
     }
 
     private static string DescribeError(int status, string body)
