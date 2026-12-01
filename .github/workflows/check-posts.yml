@@ -18,7 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Check out the branch tip as it is now, not the commit that was current when this run was
+      # queued. Otherwise a queued run can start from old state and its push gets rejected.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -47,5 +51,7 @@ jobs:
             echo "State unchanged."
           else
             git commit -m "Update seen post IDs [skip ci]"
-            git push
+            # Someone may have pushed code while this run was going; replay our state commit on top.
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
