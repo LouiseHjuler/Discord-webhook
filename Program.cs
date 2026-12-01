@@ -6,10 +6,12 @@ using DiscordSocialWebhook;
 //
 // Environment:
 //   DISCORD_WEBHOOK_URL   required unless --dry-run
-//   IG_COOKIES            optional Netscape cookies.txt contents, used for Instagram only
+//   IG_ACCESS_TOKEN       Instagram API access token (needed for profiles with source "instagram-api")
 //   MAX_POSTS_PER_RUN     optional, default 10 (per profile)
 //   STATE_DIR             optional, default "state"
+//   PROFILES_FILE         optional, default "profiles.json"
 //   YT_DLP_PATH           optional, default "yt-dlp"
+//   INSTAGRAM_API_BASE    optional, default "https://graph.instagram.com" (override only for testing)
 
 var dryRun = args.Contains("--dry-run");
 var webhookUrl = Environment.GetEnvironmentVariable("DISCORD_WEBHOOK_URL");
@@ -23,28 +25,24 @@ if (!dryRun && !Uri.TryCreate(webhookUrl, UriKind.Absolute, out _))
     return 2;
 }
 
-if (!File.Exists("profiles.json"))
+var profilesFile = Environment.GetEnvironmentVariable("PROFILES_FILE") is { Length: > 0 } pf ? pf : "profiles.json";
+if (!File.Exists(profilesFile))
 {
-    Console.Error.WriteLine("profiles.json not found. Run this from the repository root.");
+    Console.Error.WriteLine($"{profilesFile} not found. Run this from the repository root.");
     return 2;
 }
 
 var profiles = JsonSerializer.Deserialize<Profile[]>(
-    File.ReadAllText("profiles.json"),
+    File.ReadAllText(profilesFile),
     new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
 
-string? cookiesFile = null;
-var igCookies = Environment.GetEnvironmentVariable("IG_COOKIES");
-if (!string.IsNullOrWhiteSpace(igCookies))
-{
-    cookiesFile = Path.GetTempFileName();
-    File.WriteAllText(cookiesFile, igCookies);
-}
-
-try
 {
     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-    var ytDlp = new YtDlpClient(ytDlpPath, cookiesFile);
+    var ytDlp = new YtDlpClient(ytDlpPath);
+    var instagramApi = new InstagramApiClient(
+        http,
+        Environment.GetEnvironmentVariable("IG_ACCESS_TOKEN"),
+        Environment.GetEnvironmentVariable("INSTAGRAM_API_BASE") is { Length: > 0 } b ? b : "https://graph.instagram.com");
     var store = new StateStore(stateDir);
     var discord = new DiscordClient(http, webhookUrl ?? "");
     var ct = CancellationToken.None;
@@ -74,7 +72,8 @@ try
     async Task ProcessAsync(Profile profile)
     {
         var state = store.Load(profile.Name);
-        var posts = await ytDlp.ListPostsAsync(profile, ct); // newest first
+        IPostSource source = profile.Source == "instagram-api" ? instagramApi : ytDlp;
+        var posts = await source.ListPostsAsync(profile, ct); // newest first
         Console.WriteLine($"[{profile.Name}] found {posts.Count} posts, {state.Ids.Count} already known");
 
         var known = new HashSet<string>(state.Ids);
@@ -131,9 +130,4 @@ try
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
         }
     }
-}
-finally
-{
-    if (cookiesFile is not null)
-        File.Delete(cookiesFile);
 }

@@ -20,6 +20,7 @@
     "name": "instagram-iamchikara",
     "platform": "Instagram",
     "label": "iamchikara",
+    "source": "instagram-api",
     "urls": [
       "https://www.instagram.com/iamchikara/"
     ]

@@ -5,7 +5,14 @@ namespace DiscordSocialWebhook;
 /// <param name="Platform">YouTube, Instagram or TikTok.</param>
 /// <param name="Label">Human readable profile name shown in Discord.</param>
 /// <param name="Urls">One or more URLs yt-dlp can list (e.g. a YouTube channel's /videos and /streams tabs).</param>
-public sealed record Profile(string Name, string Platform, string Label, string[] Urls);
+/// <param name="Source">Where posts come from: "yt-dlp" (default) or "instagram-api" (official API, own account).</param>
+public sealed record Profile(string Name, string Platform, string Label, string[] Urls, string? Source = null);
+
+/// <summary>Something that can list the posts of a profile, newest first.</summary>
+public interface IPostSource
+{
+    Task<List<Post>> ListPostsAsync(Profile profile, CancellationToken ct);
+}
 
 /// <summary>A single post (video, reel, tiktok...) found on a profile.</summary>
 public sealed record Post(string Id, string Url, string Title, string? Thumbnail);

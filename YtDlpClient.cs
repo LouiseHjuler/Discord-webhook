@@ -8,7 +8,7 @@ namespace DiscordSocialWebhook;
 /// Lists the posts of a profile by running yt-dlp (<c>--flat-playlist</c>), which only reads the
 /// post list and never downloads any media. Works for YouTube, TikTok and Instagram.
 /// </summary>
-public sealed class YtDlpClient(string executable, string? instagramCookiesFile)
+public sealed class YtDlpClient(string executable) : IPostSource
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
@@ -46,13 +46,6 @@ public sealed class YtDlpClient(string executable, string? instagramCookiesFile)
         startInfo.ArgumentList.Add("--no-warnings");
         startInfo.ArgumentList.Add("--extractor-retries");
         startInfo.ArgumentList.Add("3");
-
-        if (profile.Platform.Equals("Instagram", StringComparison.OrdinalIgnoreCase)
-            && instagramCookiesFile is not null)
-        {
-            startInfo.ArgumentList.Add("--cookies");
-            startInfo.ArgumentList.Add(instagramCookiesFile);
-        }
 
         startInfo.ArgumentList.Add(url);
 
