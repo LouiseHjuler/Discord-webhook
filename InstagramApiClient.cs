@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 
 namespace DiscordSocialWebhook;
@@ -15,7 +16,9 @@ namespace DiscordSocialWebhook;
 /// </summary>
 public sealed class InstagramApiClient(HttpClient http, string? accessToken, string? baseUrl, string? igUserId) : IPostSource
 {
-    private const int MaxPages = 100; // 100 posts per page, so up to 10,000 posts
+    private const int MaxPages = 200; // 50 posts per page, so up to 10,000 posts
+    private const int PageSize = 50;
+    private const int MaxAttempts = 3;
     private const string MediaFields = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
     private const string MediaFieldsWithoutCaption = "id,media_type,media_url,thumbnail_url,permalink,timestamp";
     private const string AccountFields ="instagram_business_account{id,username}";
@@ -41,7 +44,7 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
         var seen = new HashSet<string>();
 
         // The token is part of the URL, so a URL must never be logged or put in an error message.
-        string? next = Url(root, mediaPath, ("fields", MediaFields), ("limit", "100"));
+        string? next = Url(root, mediaPath, ("fields", MediaFields), ("limit", PageSize.ToString()));
 
         // Meta's docs mark "caption" as available for Facebook Login only. If the API rejects it for this token,
         // retry without it (posts then get a generic title) instead of failing completely.
@@ -53,7 +56,7 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
         catch (InvalidOperationException ex) when (ex.Message.Contains("code 100") && ex.Message.Contains("caption", StringComparison.OrdinalIgnoreCase))
         {
             Console.WriteLine($"[{profile.Name}] caption field not available for this token, continuing without captions");
-            next = Url(root, mediaPath, ("fields", MediaFieldsWithoutCaption), ("limit", "100"));
+            next = Url(root, mediaPath, ("fields", MediaFieldsWithoutCaption), ("limit", PageSize.ToString()));
             firstPage = await GetJsonAsync(next, ct);
         }
 
@@ -240,15 +243,52 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
         return $"{root}{path}?{string.Join("&", parts)}";
     }
 
+    /// <summary>GET a Graph API URL, retrying transient failures (dropped connections, timeouts, HTTP 5xx and 429).</summary>
     private async Task<JsonDocument> GetJsonAsync(string url, CancellationToken ct)
     {
-        using var response = await http.GetAsync(url, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
+        var path = new Uri(url).AbsolutePath; // for messages: the query string holds the token
 
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException(DescribeError((int)response.StatusCode, body));
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var response = await http.GetAsync(url, ct);
+                var body = await response.Content.ReadAsStringAsync(ct);
 
-        return JsonDocument.Parse(body);
+                if (response.IsSuccessStatusCode)
+                    return JsonDocument.Parse(body);
+
+                var status = (int)response.StatusCode;
+                if (attempt < MaxAttempts && (status >= 500 || response.StatusCode == HttpStatusCode.TooManyRequests))
+                {
+                    Console.WriteLine($"  Instagram API returned HTTP {status} for {path}, retrying ({attempt}/{MaxAttempts})...");
+                    await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+                    continue;
+                }
+
+                throw new InvalidOperationException(DescribeError(status, body));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException
+                                       || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                if (attempt >= MaxAttempts)
+                    throw new InvalidOperationException($"Network error calling {path} after {attempt} attempts: {Describe(ex)}");
+
+                Console.WriteLine($"  Network error calling {path}: {Describe(ex)}. Retrying ({attempt}/{MaxAttempts})...");
+                await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+            }
+        }
+    }
+
+    private static string Describe(Exception ex)
+    {
+        var messages = new List<string>();
+        for (var e = ex; e is not null; e = e.InnerException!)
+        {
+            messages.Add(e.Message);
+            if (e.InnerException is null) break;
+        }
+        return string.Join(" -> ", messages);
     }
 
     private static Post? ToPost(JsonElement item)
