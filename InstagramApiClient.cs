@@ -23,7 +23,7 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
     private const string MediaFieldsWithoutCaption = "id,media_type,media_url,thumbnail_url,permalink,timestamp";
     private const string AccountFields ="instagram_business_account{id,username}";
 
-    public async Task<List<Post>> ListPostsAsync(Profile profile, CancellationToken ct)
+    public async Task<List<Post>> ListPostsAsync(Profile profile, ISet<string>? knownIds, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(accessToken))
             throw new InvalidOperationException("IG_ACCESS_TOKEN is not set.");
@@ -65,15 +65,28 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
             using var doc = page == 0 ? firstPage : await GetJsonAsync(next, ct);
             var rootElement = doc.RootElement;
 
+            var onPage = 0;
+            var allKnown = knownIds is not null;
             if (rootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in data.EnumerateArray())
                 {
                     var post = ToPost(item);
-                    if (post is not null && seen.Add(post.Id))
+                    if (post is null)
+                        continue;
+
+                    onPage++;
+                    if (knownIds is null || !knownIds.Contains(post.Id))
+                        allKnown = false;
+                    if (seen.Add(post.Id))
                         posts.Add(post);
                 }
             }
+
+            // Newest first: once a whole page was seen before, everything after it is older and was seen too.
+            // This keeps a normal run at one request instead of paging through the entire history.
+            if (allKnown && onPage > 0)
+                break;
 
             next = rootElement.TryGetProperty("paging", out var paging)
                    && paging.TryGetProperty("next", out var nextProp)

@@ -76,10 +76,11 @@ var profiles = JsonSerializer.Deserialize<Profile[]>(
     {
         var state = store.Load(profile.Name);
         IPostSource source = profile.Source == "instagram-api" ? instagramApi : ytDlp;
-        var posts = await source.ListPostsAsync(profile, ct); // newest first
-        Console.WriteLine($"[{profile.Name}] found {posts.Count} posts, {state.Ids.Count} already known");
-
         var known = new HashSet<string>(state.Ids);
+        // After the first run a source may stop paging once it reaches posts we already know.
+        var posts = await source.ListPostsAsync(profile, state.Initialized ? known : null, ct); // newest first
+        Console.WriteLine($"[{profile.Name}] checked {posts.Count} posts, {state.Ids.Count} already known");
+
         var fresh = posts.Where(p => !known.Contains(p.Id)).ToList();
 
         // First run: remember everything, announce nothing.

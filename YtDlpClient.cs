@@ -12,7 +12,8 @@ public sealed class YtDlpClient(string executable) : IPostSource
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
-    public async Task<List<Post>> ListPostsAsync(Profile profile, CancellationToken ct)
+    // yt-dlp always lists the whole profile, so knownIds is not used here.
+    public async Task<List<Post>> ListPostsAsync(Profile profile, ISet<string>? knownIds, CancellationToken ct)
     {
         var posts = new List<Post>();
         var seen = new HashSet<string>();

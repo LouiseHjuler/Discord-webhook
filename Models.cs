@@ -11,7 +11,11 @@ public sealed record Profile(string Name, string Platform, string Label, string[
 /// <summary>Something that can list the posts of a profile, newest first.</summary>
 public interface IPostSource
 {
-    Task<List<Post>> ListPostsAsync(Profile profile, CancellationToken ct);
+    /// <param name="knownIds">
+    /// IDs already seen. A source that pages through results may stop once a whole page is already known,
+    /// because everything older was seen before. Null means "return everything" (first run).
+    /// </param>
+    Task<List<Post>> ListPostsAsync(Profile profile, ISet<string>? knownIds, CancellationToken ct);
 }
 
 /// <summary>A single post (video, reel, tiktok...) found on a profile.</summary>
