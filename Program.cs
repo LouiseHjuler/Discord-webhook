@@ -1,0 +1,139 @@
+using System.Text.Json;
+using DiscordSocialWebhook;
+
+// Usage: dotnet run [-- --dry-run]
+//   --dry-run   fetch and log what WOULD be posted, but post nothing and write no state.
+//
+// Environment:
+//   DISCORD_WEBHOOK_URL   required unless --dry-run
+//   IG_COOKIES            optional Netscape cookies.txt contents, used for Instagram only
+//   MAX_POSTS_PER_RUN     optional, default 10 (per profile)
+//   STATE_DIR             optional, default "state"
+//   YT_DLP_PATH           optional, default "yt-dlp"
+
+var dryRun = args.Contains("--dry-run");
+var webhookUrl = Environment.GetEnvironmentVariable("DISCORD_WEBHOOK_URL");
+var stateDir = Environment.GetEnvironmentVariable("STATE_DIR") is { Length: > 0 } s ? s : "state";
+var ytDlpPath = Environment.GetEnvironmentVariable("YT_DLP_PATH") is { Length: > 0 } y ? y : "yt-dlp";
+var maxPosts = int.TryParse(Environment.GetEnvironmentVariable("MAX_POSTS_PER_RUN"), out var m) && m > 0 ? m : 10;
+
+if (!dryRun && !Uri.TryCreate(webhookUrl, UriKind.Absolute, out _))
+{
+    Console.Error.WriteLine("DISCORD_WEBHOOK_URL is missing or not a valid URL. Set it, or use --dry-run.");
+    return 2;
+}
+
+if (!File.Exists("profiles.json"))
+{
+    Console.Error.WriteLine("profiles.json not found. Run this from the repository root.");
+    return 2;
+}
+
+var profiles = JsonSerializer.Deserialize<Profile[]>(
+    File.ReadAllText("profiles.json"),
+    new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+
+string? cookiesFile = null;
+var igCookies = Environment.GetEnvironmentVariable("IG_COOKIES");
+if (!string.IsNullOrWhiteSpace(igCookies))
+{
+    cookiesFile = Path.GetTempFileName();
+    File.WriteAllText(cookiesFile, igCookies);
+}
+
+try
+{
+    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    var ytDlp = new YtDlpClient(ytDlpPath, cookiesFile);
+    var store = new StateStore(stateDir);
+    var discord = new DiscordClient(http, webhookUrl ?? "");
+    var ct = CancellationToken.None;
+
+    Console.WriteLine($"Checking {profiles.Length} profiles{(dryRun ? " (dry run)" : "")}...");
+
+    var failed = 0;
+    foreach (var profile in profiles)
+    {
+        try
+        {
+            await ProcessAsync(profile);
+        }
+        catch (Exception ex)
+        {
+            failed++;
+            // Annotation shows up as a warning in the GitHub Actions run summary.
+            var message = ex.Message.Replace("\r", "").Replace("\n", " ");
+            Console.WriteLine($"::warning title=Failed: {profile.Name}::{message}");
+        }
+    }
+
+    // Only fail the whole run if nothing worked at all (e.g. yt-dlp missing).
+    // One blocked profile (typically Instagram) must not turn every run red.
+    return profiles.Length > 0 && failed == profiles.Length ? 1 : 0;
+
+    async Task ProcessAsync(Profile profile)
+    {
+        var state = store.Load(profile.Name);
+        var posts = await ytDlp.ListPostsAsync(profile, ct); // newest first
+        Console.WriteLine($"[{profile.Name}] found {posts.Count} posts, {state.Ids.Count} already known");
+
+        var known = new HashSet<string>(state.Ids);
+        var fresh = posts.Where(p => !known.Contains(p.Id)).ToList();
+
+        // First run: remember everything, announce nothing.
+        if (!state.Initialized)
+        {
+            if (posts.Count == 0)
+            {
+                // Could be a blocked/empty response; don't mark as initialised on no data.
+                Console.WriteLine($"::warning title=No posts: {profile.Name}::Profile returned no posts, not initialising yet.");
+                return;
+            }
+
+            state.Ids.AddRange(fresh.Select(p => p.Id));
+            state.Initialized = true;
+            if (!dryRun) store.Save(profile.Name, state);
+            Console.WriteLine($"[{profile.Name}] first run: saved {state.Ids.Count} IDs, posted nothing");
+            return;
+        }
+
+        if (fresh.Count == 0)
+        {
+            Console.WriteLine($"[{profile.Name}] nothing new");
+            return;
+        }
+
+        fresh.Reverse(); // oldest first, so Discord shows them in order
+
+        // Safety valve: if suspiciously many "new" posts show up (e.g. a previously blocked profile
+        // suddenly loads), only announce the newest few and silently remember the rest.
+        var silent = Math.Max(0, fresh.Count - maxPosts);
+        foreach (var old in fresh.Take(silent))
+            state.Ids.Add(old.Id);
+        if (silent > 0)
+        {
+            Console.WriteLine($"::warning title=Many new posts: {profile.Name}::{fresh.Count} new posts; announcing newest {maxPosts}, silently recording {silent} older ones.");
+            if (!dryRun) store.Save(profile.Name, state);
+        }
+
+        foreach (var post in fresh.Skip(silent))
+        {
+            if (dryRun)
+            {
+                Console.WriteLine($"[{profile.Name}] would post: {post.Title} ({post.Url})");
+                continue;
+            }
+
+            await discord.SendAsync(profile, post, ct);
+            state.Ids.Add(post.Id);
+            store.Save(profile.Name, state); // save after every post so progress survives a later failure
+            Console.WriteLine($"[{profile.Name}] posted: {post.Title} ({post.Url})");
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+        }
+    }
+}
+finally
+{
+    if (cookiesFile is not null)
+        File.Delete(cookiesFile);
+}

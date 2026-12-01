@@ -1,0 +1,35 @@
+[
+  {
+    "name": "youtube-iamchikaralive",
+    "platform": "YouTube",
+    "label": "IamChikaraLive",
+    "urls": [
+      "https://www.youtube.com/@IamChikaraLive/videos",
+      "https://www.youtube.com/@IamChikaraLive/streams"
+    ]
+  },
+  {
+    "name": "youtube-iamchikaravods",
+    "platform": "YouTube",
+    "label": "iamchikaravods",
+    "urls": [
+      "https://www.youtube.com/@iamchikaravods/videos"
+    ]
+  },
+  {
+    "name": "instagram-iamchikara",
+    "platform": "Instagram",
+    "label": "iamchikara",
+    "urls": [
+      "https://www.instagram.com/iamchikara/"
+    ]
+  },
+  {
+    "name": "tiktok-iamchikara",
+    "platform": "TikTok",
+    "label": "iamchikara",
+    "urls": [
+      "https://www.tiktok.com/@iamchikara"
+    ]
+  }
+]

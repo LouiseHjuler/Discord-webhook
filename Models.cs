@@ -1,0 +1,20 @@
+namespace DiscordSocialWebhook;
+
+/// <summary>A social media profile to watch. Loaded from profiles.json.</summary>
+/// <param name="Name">Unique slug; also the state file name (state/&lt;Name&gt;.json).</param>
+/// <param name="Platform">YouTube, Instagram or TikTok.</param>
+/// <param name="Label">Human readable profile name shown in Discord.</param>
+/// <param name="Urls">One or more URLs yt-dlp can list (e.g. a YouTube channel's /videos and /streams tabs).</param>
+public sealed record Profile(string Name, string Platform, string Label, string[] Urls);
+
+/// <summary>A single post (video, reel, tiktok...) found on a profile.</summary>
+public sealed record Post(string Id, string Url, string Title, string? Thumbnail);
+
+/// <summary>The "notebook page" for one profile: which post IDs we have already seen.</summary>
+public sealed class ProfileState
+{
+    /// <summary>False until the first successful run has seeded <see cref="Ids"/>.</summary>
+    public bool Initialized { get; set; }
+
+    public List<string> Ids { get; set; } = new();
+}

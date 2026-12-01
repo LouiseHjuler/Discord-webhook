@@ -1,0 +1,7 @@
+bin/
+obj/
+.vs/
+*.user
+*.tmp
+cookies.txt
+.env

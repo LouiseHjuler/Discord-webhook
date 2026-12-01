@@ -1,0 +1,51 @@
+name: Check social posts
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never run two checks at once: they would both write the state files.
+concurrency:
+  group: check-posts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yt-dlp
+        run: pip install -U "yt-dlp[default]"
+
+      - name: Check profiles and post new items
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          IG_COOKIES: ${{ secrets.IG_COOKIES }}
+        run: dotnet run -c Release
+
+      - name: Save seen post IDs
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state
+          if git diff --cached --quiet; then
+            echo "State unchanged."
+          else
+            git commit -m "Update seen post IDs [skip ci]"
+            git push
+          fi
