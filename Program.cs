@@ -6,7 +6,8 @@ using DiscordSocialWebhook;
 //
 // Environment:
 //   DISCORD_WEBHOOK_URL   required unless --dry-run
-//   IG_ACCESS_TOKEN       Instagram API access token (needed for profiles with source "instagram-api")
+//   IG_ACCESS_TOKEN       Instagram API access token (IG... or EAA... type; for profiles with source "instagram-api")
+//   IG_USER_ID            optional Instagram account ID, only used with EAA tokens to skip auto-discovery
 //   MAX_POSTS_PER_RUN     optional, default 10 (per profile)
 //   STATE_DIR             optional, default "state"
 //   PROFILES_FILE         optional, default "profiles.json"
@@ -43,7 +44,8 @@ var profiles = JsonSerializer.Deserialize<Profile[]>(
         http,
         // Secrets pasted from a browser often carry a trailing newline, spaces or quotes.
         Environment.GetEnvironmentVariable("IG_ACCESS_TOKEN")?.Trim().Trim('"', '\''),
-        Environment.GetEnvironmentVariable("INSTAGRAM_API_BASE") is { Length: > 0 } b ? b : "https://graph.instagram.com");
+        Environment.GetEnvironmentVariable("INSTAGRAM_API_BASE"),
+        Environment.GetEnvironmentVariable("IG_USER_ID")?.Trim());
     var store = new StateStore(stateDir);
     var discord = new DiscordClient(http, webhookUrl ?? "");
     var ct = CancellationToken.None;

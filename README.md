@@ -30,18 +30,26 @@ Never commit the webhook URL. Anyone with it can post to your channel.
 
 ## Instagram
 
-Instagram blocks anonymous scraping, so this uses the **official Instagram API** instead (`graph.instagram.com/me/media`). That only works for an account you own, and only for that account (the `iamchikara` profile in `profiles.json` has `"source": "instagram-api"`).
+Instagram blocks anonymous scraping, so this uses the **official Instagram API** instead. That only works for an account you own, and only for that account (the `iamchikara` profile in `profiles.json` has `"source": "instagram-api"`).
 
 Setup, once:
 
 1. Switch the Instagram account to a **Professional** account (Creator or Business) in the Instagram app settings. This is free.
-2. Create an app at https://developers.facebook.com/apps and add the **Instagram** product with *API setup with Instagram login*.
-3. Add the Instagram account as an Instagram tester / generate an access token for it with the `instagram_business_basic` permission. The long-lived token lasts 60 days.
-4. Store the token as the repository secret `IG_ACCESS_TOKEN`.
+2. Create an app at https://developers.facebook.com/apps and add the **Instagram** product. Generate an access token for the account.
+3. Store the token as the repository secret `IG_ACCESS_TOKEN`.
+
+Two kinds of token work. The code picks one by the token's prefix:
+
+| Token starts with | Login type | Needs |
+|---|---|---|
+| `IG...` | Instagram Login | permission `instagram_business_basic` |
+| `EAA...` | Facebook Login / Unified Login | the Instagram account linked to a Facebook Page; permissions `instagram_basic` and `pages_show_list` |
+
+With an `EAA` token the Instagram account is found through the linked Facebook Page (the one matching the profile's `label`). If that fails or several accounts are visible, add the account's numeric ID as the optional repository secret `IG_USER_ID`.
 
 Follow Meta's current docs for the exact screens, since they change: https://developers.facebook.com/docs/instagram-platform
 
-**The token expires after 60 days.** When it does, the Instagram profile fails with a warning in the Actions run ("access token is invalid or expired") and the other profiles keep working. Generate a new token and update the secret. Refreshing a long-lived token before it expires also extends it: https://developers.facebook.com/docs/instagram-platform/reference/refresh_access_token
+**Tokens expire.** When the token is invalid or expired, the Instagram profile fails with a warning in the Actions run ("access token is invalid or expired") and the other profiles keep working. Generate a new token and update the secret. Long-lived tokens last about 60 days and can be refreshed before they expire.
 
 ## Run locally
 
@@ -52,7 +60,7 @@ dotnet run                # real run
 dotnet run -- --dry-run   # show what would be posted, post nothing, write no state
 ```
 
-Environment options: `STATE_DIR` (default `state`), `MAX_POSTS_PER_RUN` (default 10), `YT_DLP_PATH`, `PROFILES_FILE`, `IG_ACCESS_TOKEN`.
+Environment options: `STATE_DIR` (default `state`), `MAX_POSTS_PER_RUN` (default 10), `YT_DLP_PATH`, `PROFILES_FILE`, `IG_ACCESS_TOKEN`, `IG_USER_ID`.
 
 ## Adding a profile
 
