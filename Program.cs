@@ -41,7 +41,8 @@ var profiles = JsonSerializer.Deserialize<Profile[]>(
     var ytDlp = new YtDlpClient(ytDlpPath);
     var instagramApi = new InstagramApiClient(
         http,
-        Environment.GetEnvironmentVariable("IG_ACCESS_TOKEN"),
+        // Secrets pasted from a browser often carry a trailing newline, spaces or quotes.
+        Environment.GetEnvironmentVariable("IG_ACCESS_TOKEN")?.Trim().Trim('"', '\''),
         Environment.GetEnvironmentVariable("INSTAGRAM_API_BASE") is { Length: > 0 } b ? b : "https://graph.instagram.com");
     var store = new StateStore(stateDir);
     var discord = new DiscordClient(http, webhookUrl ?? "");
