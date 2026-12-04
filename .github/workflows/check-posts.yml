@@ -2,7 +2,9 @@ name: Check social posts
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # Every 30 minutes, but at :07 and :37. GitHub delays or drops scheduled runs at busy times,
+    # and the start of every hour and half hour is the busiest, so avoid :00 and :30.
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
