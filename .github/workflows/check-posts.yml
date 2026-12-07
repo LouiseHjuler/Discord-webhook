@@ -1,22 +1,54 @@
 name: Check social posts
 
+# How the timing works:
+# - Every run checks the profiles, then queues the next run with delayed=yes.
+# - A delayed run first waits in the "poll-delay" environment, which has a 30-minute wait timer.
+#   Wait time is not billed, and runners are free in public repos.
+# - The hourly cron is only a watchdog: GitHub drops most scheduled runs, but if the loop ever stops,
+#   the next scheduled run that does start restarts it.
 on:
   schedule:
-    # Every 30 minutes, but at :07 and :37. GitHub delays or drops scheduled runs at busy times,
-    # and the start of every hour and half hour is the busiest, so avoid :00 and :30.
-    - cron: "7,37 * * * *"
+    - cron: "41 * * * *"
   workflow_dispatch:
+    inputs:
+      delayed:
+        description: "Wait 30 minutes before checking (used by the loop; leave as 'no')"
+        type: string
+        default: "no"
 
 permissions:
-  contents: write
+  contents: write # commit state/
+  actions: write  # queue the next run
 
-# Never run two checks at once: they would both write the state files.
+# One run at a time. At most one more can be pending; a newer one replaces it, so loops can't pile up.
 concurrency:
   group: check-posts
   cancel-in-progress: false
 
 jobs:
+  wait:
+    if: ${{ inputs.delayed == 'yes' }}
+    runs-on: ubuntu-latest
+    environment: poll-delay
+    timeout-minutes: 5
+    steps:
+      # If the environment is missing or has no wait timer, this job would start right away and the
+      # loop would run every minute. Fail instead; the watchdog restarts the loop once it's fixed.
+      - name: Make sure the 30-minute timer really ran
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq .created_at)
+          waited=$(( $(date -u +%s) - $(date -u -d "$created" +%s) ))
+          echo "Waited $(( waited / 60 )) minutes since this run was queued."
+          if [ "$waited" -lt 1500 ]; then
+            echo "::error::The poll-delay environment did not hold this run for 30 minutes. Check it exists and has a 30-minute wait timer."
+            exit 1
+          fi
+
   check:
+    needs: wait
+    if: ${{ !cancelled() && (needs.wait.result == 'success' || needs.wait.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,4 +89,20 @@ jobs:
             # Someone may have pushed code while this run was going; replay our state commit on top.
             git pull --rebase origin "${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      # Runs even if the check failed, so one bad run doesn't stop the loop.
+      - name: Queue the next check
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          others=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow check-posts.yml --limit 20 \
+            --json databaseId,status \
+            --jq "[.[] | select(.databaseId != ${GITHUB_RUN_ID} and .status != \"completed\")] | length")
+          if [ "$others" -gt 0 ]; then
+            echo "Another run is already queued or running; it will keep the loop going."
+          else
+            gh workflow run check-posts.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f delayed=yes
+            echo "Queued the next check (it waits 30 minutes in the poll-delay environment)."
           fi
