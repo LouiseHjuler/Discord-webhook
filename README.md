@@ -16,6 +16,7 @@ Timing: each run queues the next one, which waits 30 minutes in a GitHub environ
 
 Rules:
 - Unseen posts older than 3 days are recorded, not announced (`MAX_POST_AGE_DAYS`, 0 = off). Not applied to YouTube, which gives no dates.
+- Instagram: only feed posts (photos and carousels). Reels are ignored (`"skipReels": true` in `profiles.json`; remove it to announce Reels too).
 - At most 10 announcements per profile per run (`MAX_POSTS_PER_RUN`). Older extras are recorded silently.
 - If a profile fails, the others still run, and the loop keeps going.
 
@@ -110,6 +111,7 @@ dotnet run                # real run
 ## Maintenance
 
 - **Add a YouTube/TikTok profile:** add an entry to `profiles.json`. Its first run records posts silently.
+- **Announce Instagram Reels too:** remove `"skipReels": true` from the Instagram profile in `profiles.json`.
 - **Re-seed a profile:** delete its file in `state/`.
 - **Change how often it checks:** change the wait timer on the `poll-delay` environment (keep it at 25 minutes or more, or update the check in the `wait` job).
 - **Stop it:** Actions → Check social posts → **Disable workflow**.

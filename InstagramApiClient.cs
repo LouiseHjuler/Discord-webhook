@@ -19,8 +19,8 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
     private const int MaxPages = 200; // 50 posts per page, so up to 10,000 posts
     private const int PageSize = 50;
     private const int MaxAttempts = 3;
-    private const string MediaFields = "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp";
-    private const string MediaFieldsWithoutCaption = "id,media_type,media_url,thumbnail_url,permalink,timestamp";
+    private const string MediaFields = "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp";
+    private const string MediaFieldsWithoutCaption = "id,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp";
     private const string AccountFields ="instagram_business_account{id,username}";
 
     public async Task<List<Post>> ListPostsAsync(Profile profile, ISet<string>? knownIds, CancellationToken ct)
@@ -42,6 +42,7 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
 
         var posts = new List<Post>();
         var seen = new HashSet<string>();
+        var skippedReels = 0;
 
         // The token is part of the URL, so a URL must never be logged or put in an error message.
         string? next = Url(root, mediaPath, ("fields", MediaFields), ("limit", PageSize.ToString()));
@@ -71,6 +72,13 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
             {
                 foreach (var item in data.EnumerateArray())
                 {
+                    // Reels are left out completely: never announced, and they don't count for the "page already known" check.
+                    if (profile.SkipReels && GetString(item, "media_product_type") == "REELS")
+                    {
+                        skippedReels++;
+                        continue;
+                    }
+
                     var post = ToPost(item);
                     if (post is null)
                         continue;
@@ -94,6 +102,9 @@ public sealed class InstagramApiClient(HttpClient http, string? accessToken, str
                 ? nextProp.GetString()
                 : null;
         }
+
+        if (skippedReels > 0)
+            Console.WriteLine($"[{profile.Name}] skipped {skippedReels} reel(s)");
 
         return posts; // the API returns newest first
     }

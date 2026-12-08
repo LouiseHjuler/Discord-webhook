@@ -6,7 +6,8 @@ namespace DiscordSocialWebhook;
 /// <param name="Label">Human readable profile name shown in Discord.</param>
 /// <param name="Urls">One or more URLs yt-dlp can list (e.g. a YouTube channel's /videos and /streams tabs).</param>
 /// <param name="Source">Where posts come from: "yt-dlp" (default) or "instagram-api" (official API, own account).</param>
-public sealed record Profile(string Name, string Platform, string Label, string[] Urls, string? Source = null);
+/// <param name="SkipReels">Instagram API only: ignore Reels and announce only feed posts (photos and carousels).</param>
+public sealed record Profile(string Name, string Platform, string Label, string[] Urls, string? Source = null, bool SkipReels = false);
 
 /// <summary>Something that can list the posts of a profile, newest first.</summary>
 public interface IPostSource

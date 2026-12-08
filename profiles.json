@@ -21,6 +21,7 @@
     "platform": "Instagram",
     "label": "iamchikara",
     "source": "instagram-api",
+    "skipReels": true,
     "urls": [
       "https://www.instagram.com/iamchikara/"
     ]
